@@ -1,6 +1,8 @@
 import "package:flutter/material.dart";
+import 'package:integrador_s4/src/services/authService.dart';
 import 'package:integrador_s4/src/ui/_core/appbar.dart';
 import "package:integrador_s4/src/ui/_core/navbar.dart";
+import 'package:integrador_s4/src/ui/widgets/login/loginScreen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -12,15 +14,21 @@ class ProfileScreen extends StatelessWidget {
     // TODO: navegar para o fluxo de recuperação de senha
   }
 
-  void _deslogar(BuildContext context) {
-    // TODO: limpar sessão/dados salvos e voltar para a tela de Login
+  Future<void> _deslogar(BuildContext context) async {
+    await Sessao.sair();
+    if (!context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: const MainAppBar(userName: 'usuário', showBackButton: true),
+      appBar: const MainAppBar(userName: 'usuário'),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -79,7 +87,7 @@ class ProfileScreen extends StatelessWidget {
                     _ProfileInfoRow(
                       icon: Icons.person,
                       label: 'NOME',
-                      value: 'Admin',
+                      value: Sessao.nomeExibicao,
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 14),
@@ -88,7 +96,7 @@ class ProfileScreen extends StatelessWidget {
                     _ProfileInfoRow(
                       icon: Icons.email_outlined,
                       label: 'EMAIL',
-                      value: 'admin@gmail.com',
+                      value: Sessao.email ?? '—',
                       underlineValue: true,
                     ),
                   ],
@@ -150,6 +158,8 @@ class _ProfileInfoRow extends StatelessWidget {
               ),
               Text(
                 value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,

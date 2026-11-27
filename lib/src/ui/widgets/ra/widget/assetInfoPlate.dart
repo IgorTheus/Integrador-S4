@@ -4,7 +4,7 @@ import '../raTheme.dart';
 
 /// Placa com os dados do ativo, exibida sobre a câmera de RA.
 /// Antes de posicionar o modelo mostra só nome e status; depois que o
-/// computador está na superfície, abre com os demais dados.
+/// modelo está na cena, abre com os demais dados.
 class AssetInfoPlate extends StatelessWidget {
   const AssetInfoPlate({
     super.key,
@@ -14,13 +14,6 @@ class AssetInfoPlate extends StatelessWidget {
 
   final RaAsset ativo;
   final bool completo;
-
-  String _data(DateTime? data) {
-    if (data == null) return 'Sem registro';
-    final d = data.day.toString().padLeft(2, '0');
-    final m = data.month.toString().padLeft(2, '0');
-    return '$d/$m/${data.year}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,9 +86,12 @@ class AssetInfoPlate extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _Dado('Laboratório', ativo.laboratorio)),
-              const SizedBox(width: 12),
-              Expanded(child: _Dado('Responsável', ativo.responsavel)),
+              Expanded(
+                child: _Dado(
+                  'Descrição',
+                  ativo.descricao.isEmpty ? 'Sem descrição' : ativo.descricao,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -103,7 +99,12 @@ class AssetInfoPlate extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _Dado('Última manutenção', _data(ativo.ultimaManutencao)),
+                child: _Dado(
+                  'Laboratório',
+                  ativo.laboratorio.isEmpty
+                      ? 'Sem laboratório'
+                      : ativo.laboratorio,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(child: _Dado('Código lido', ativo.codigo)),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:integrador_s4/src/services/authService.dart';
 import 'package:integrador_s4/src/ui/widgets/profile/profileScreen.dart';
 
 /// AppBar padrão do app: logo (ou seta de voltar) à esquerda, saudação
@@ -10,6 +11,8 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showBackButton = false,
   });
 
+  /// Só é usado quando não há ninguém logado; com sessão ativa a saudação
+  /// usa o nome do usuário logado.
   final String? userName;
 
   /// Quando true, mostra uma seta de voltar no lugar da logo e esconde
@@ -20,6 +23,8 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final nome = Sessao.logado ? Sessao.nomeExibicao : (userName ?? 'usuário');
+
     return AppBar(
       backgroundColor: backgroundColor,
       elevation: 0,
@@ -42,7 +47,7 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Olá ${userName ?? 'usuário'}!',
+              'Olá $nome!',
               style: const TextStyle(
                 color: Colors.black,
                 fontSize: 16,

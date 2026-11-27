@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:integrador_s4/src/services/authService.dart';
 import 'package:integrador_s4/src/ui/widgets/home/home_screen.dart';
 import 'package:integrador_s4/src/ui/widgets/register/registerScreen.dart';
 
@@ -10,28 +11,60 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _userController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  bool _carregando = false;
+  String? _erro;
 
   @override
   void dispose() {
-    _userController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _login() {
-    if (_userController.text == "admin" &&
-        _passwordController.text == "admin") {
-      Navigator.push(
-          context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+  Future<void> _login() async {
+    if (_carregando) return;
+
+    final email = _emailController.text.trim();
+    final senha = _passwordController.text;
+
+    if (email.isEmpty || senha.isEmpty) {
+      setState(() => _erro = 'Informe o e-mail e a senha.');
+      return;
+    }
+    if (!email.contains('@')) {
+      setState(() => _erro = 'Informe um e-mail válido.');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _carregando = true;
+      _erro = null;
+    });
+
+    try {
+      await const AuthService().login(email: email, senha: senha);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        (_) => false,
+      );
+    } on AuthFalha catch (e) {
+      if (!mounted) return;
+      setState(() => _erro = e.mensagem);
+    } finally {
+      if (mounted) setState(() => _carregando = false);
     }
   }
 
   void _goToRegister() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const RegisterScreen()),
+      MaterialPageRoute(builder: (_) => const RegisterScreen()),
     );
   }
 
@@ -80,10 +113,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       fit: BoxFit.contain,
                     ),
                   ),
-
-                  SizedBox(height: 16),
-
-                  Center(
+                  const SizedBox(height: 16),
+                  const Center(
                     child: Text(
                       'LOGIN',
                       style: TextStyle(
@@ -93,61 +124,107 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-
-                  SizedBox(height: 24),
-
-                  Text('Usuário:', style: TextStyle(fontSize: 14)),
-
-                  SizedBox(height: 6),
-
+                  const SizedBox(height: 24),
+                  const Text('E-mail:', style: TextStyle(fontSize: 14)),
+                  const SizedBox(height: 6),
                   TextField(
-                    controller: _userController,
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    enabled: !_carregando,
                     style: const TextStyle(fontSize: 14),
-                    decoration: _fieldDecoration('Digite seu usuário'),
+                    decoration: _fieldDecoration('Digite seu e-mail'),
                   ),
-
-                  SizedBox(height: 16),
-
-                  Text('Senha:', style: TextStyle(fontSize: 14)),
-
-                  SizedBox(height: 6),
-
+                  const SizedBox(height: 16),
+                  const Text('Senha:', style: TextStyle(fontSize: 14)),
+                  const SizedBox(height: 6),
                   TextField(
                     controller: _passwordController,
                     obscureText: true,
+                    enabled: !_carregando,
                     onSubmitted: (_) => _login(),
                     style: const TextStyle(fontSize: 14),
                     decoration: _fieldDecoration('Digite sua senha'),
                   ),
-
-                  SizedBox(height: 20),
-
-                  Center(
-                   child: ElevatedButton(
-                      onPressed: _login,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Color.fromRGBO(229, 248, 236, 1),
-                        foregroundColor: Colors.black
+                  if (_erro != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _erro!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFFD9534F),
+                        height: 1.3,
                       ),
-                      child: Text("LOGAR")
                     ),
+                  ],
+                  const SizedBox(height: 22),
+                  _BotaoPrincipal(
+                    label: 'ENTRAR',
+                    carregando: _carregando,
+                    onPressed: _login,
                   ),
-
-                  SizedBox(height: 24),
-
+                  const SizedBox(height: 22),
                   Center(
                     child: GestureDetector(
-                      onTap: _goToRegister,
+                      onTap: _carregando ? null : _goToRegister,
                       child: const Text(
-                        'Não tem conta? Cadastre-se',
+                        'Não tem conta?\nCadastre-se',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14, color: Colors.black),
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BotaoPrincipal extends StatelessWidget {
+  const _BotaoPrincipal({
+    required this.label,
+    required this.carregando,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool carregando;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFA9D3BB),
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: carregando ? null : onPressed,
+        child: SizedBox(
+          height: 46,
+          width: double.infinity,
+          child: Center(
+            child: carregando
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.black,
+                    ),
+                  )
+                : Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
           ),
         ),
       ),

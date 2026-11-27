@@ -47,10 +47,6 @@ class _CameraWidgetState extends State<CameraWidget> {
     setState(() => _torchOn = !_torchOn);
   }
 
-  void _pickFromGallery() {
-    // TODO: usar image_picker + _controller.analyzeImage para ler QR de uma imagem salva
-  }
-
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -97,11 +93,6 @@ class _CameraWidgetState extends State<CameraWidget> {
                 icon: _torchOn ? Icons.flash_on : Icons.flash_off,
                 onTap: _toggleTorch,
               ),
-              const SizedBox(width: 24),
-              _RoundIconButton(
-                icon: Icons.image_outlined,
-                onTap: _pickFromGallery,
-              ),
             ],
           ),
         ),
@@ -138,7 +129,8 @@ class _ScanFrame extends StatelessWidget {
   const _ScanFrame();
 
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: _ScanFramePainter());
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _ScanFramePainter());
 }
 
 class _ScanFramePainter extends CustomPainter {
@@ -155,14 +147,18 @@ class _ScanFramePainter extends CustomPainter {
     canvas.drawLine(const Offset(0, 0), const Offset(corner, 0), paint);
     canvas.drawLine(const Offset(0, 0), const Offset(0, corner), paint);
 
-    canvas.drawLine(Offset(size.width, 0), Offset(size.width - corner, 0), paint);
+    canvas.drawLine(
+        Offset(size.width, 0), Offset(size.width - corner, 0), paint);
     canvas.drawLine(Offset(size.width, 0), Offset(size.width, corner), paint);
 
     canvas.drawLine(Offset(0, size.height), Offset(corner, size.height), paint);
-    canvas.drawLine(Offset(0, size.height), Offset(0, size.height - corner), paint);
+    canvas.drawLine(
+        Offset(0, size.height), Offset(0, size.height - corner), paint);
 
-    canvas.drawLine(Offset(size.width, size.height), Offset(size.width - corner, size.height), paint);
-    canvas.drawLine(Offset(size.width, size.height), Offset(size.width, size.height - corner), paint);
+    canvas.drawLine(Offset(size.width, size.height),
+        Offset(size.width - corner, size.height), paint);
+    canvas.drawLine(Offset(size.width, size.height),
+        Offset(size.width, size.height - corner), paint);
   }
 
   @override

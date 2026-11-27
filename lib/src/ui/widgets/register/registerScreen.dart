@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:integrador_s4/src/services/authService.dart';
+import 'package:integrador_s4/src/ui/widgets/home/home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -8,50 +10,84 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _userController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
+  final _confirmController = TextEditingController();
+
+  bool _carregando = false;
+  String? _erro;
 
   @override
   void dispose() {
-    _userController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
-    _confirmPasswordController.dispose();
+    _confirmController.dispose();
     super.dispose();
   }
 
-  void _register() {
-    if (_passwordController.text != _confirmPasswordController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('As senhas não conferem')),
-      );
+  Future<void> _cadastrar() async {
+    if (_carregando) return;
+
+    final email = _emailController.text.trim();
+    final senha = _passwordController.text;
+    final confirmacao = _confirmController.text;
+
+    if (email.isEmpty || senha.isEmpty || confirmacao.isEmpty) {
+      setState(() => _erro = 'Preencha todos os campos.');
       return;
+    }
+    if (!email.contains('@')) {
+      setState(() => _erro = 'Informe um e-mail válido.');
+      return;
+    }
+    if (senha != confirmacao) {
+      setState(() => _erro = 'As senhas não são iguais.');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _carregando = true;
+      _erro = null;
+    });
+
+    try {
+      await const AuthService().cadastrar(email: email, senha: senha);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        (_) => false,
+      );
+    } on AuthFalha catch (e) {
+      if (!mounted) return;
+      setState(() => _erro = e.mensagem);
+    } finally {
+      if (mounted) setState(() => _carregando = false);
     }
   }
 
-  void _goToLogin() {
-    Navigator.pop(context);
-  }
+  void _voltarParaLogin() => Navigator.pop(context);
 
   InputDecoration _fieldDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: Colors.black38, fontSize: 13),
+      hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
       isDense: true,
       filled: true,
-      fillColor: Color(0xFFF7F8F7),
-      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      fillColor: const Color(0xFFF7F8F7),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(22),
-        borderSide: BorderSide(color: Color(0xFFE0E0E0)),
+        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(22),
-        borderSide: BorderSide(color: Color(0xFFE0E0E0)),
+        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(22),
-        borderSide: BorderSide(color: Color(0xFF4CAF7D), width: 1.4),
+        borderSide: const BorderSide(color: Color(0xFF4CAF7D), width: 1.4),
       ),
     );
   }
@@ -63,9 +99,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(horizontal: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 40),
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: 320),
+              constraints: const BoxConstraints(maxWidth: 320),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,10 +114,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       fit: BoxFit.contain,
                     ),
                   ),
-                  
-                  SizedBox(height: 16),
-                  
-                  Center(
+                  const SizedBox(height: 16),
+                  const Center(
                     child: Text(
                       'CADASTRO',
                       style: TextStyle(
@@ -91,75 +125,119 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ),
                   ),
-                  
-                  SizedBox(height: 24),
-                  
-                  Text('Usuário:', style: TextStyle(fontSize: 14)),
-                  
-                  SizedBox(height: 6),
-                  
+                  const SizedBox(height: 24),
+                  const Text('E-mail:', style: TextStyle(fontSize: 14)),
+                  const SizedBox(height: 6),
                   TextField(
-                    controller: _userController,
-                    style: TextStyle(fontSize: 14),
-                    decoration: _fieldDecoration('Digite seu usuário'),
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    enabled: !_carregando,
+                    style: const TextStyle(fontSize: 14),
+                    decoration: _fieldDecoration('Digite seu e-mail'),
                   ),
-                  
-                  SizedBox(height: 16),
-                  
-                  Text('Senha:', style: TextStyle(fontSize: 14)),
-                  
-                  SizedBox(height: 6),
-                  
+                  const SizedBox(height: 16),
+                  const Text('Senha:', style: TextStyle(fontSize: 14)),
+                  const SizedBox(height: 6),
                   TextField(
                     controller: _passwordController,
                     obscureText: true,
-                    style: TextStyle(fontSize: 14),
-                    decoration: _fieldDecoration('Digite sua senha'),
+                    textInputAction: TextInputAction.next,
+                    enabled: !_carregando,
+                    style: const TextStyle(fontSize: 14),
+                    decoration: _fieldDecoration('Crie uma senha'),
                   ),
-                  
-                  SizedBox(height: 16),
-                  
-                  Text('Confirmar senha:', style: TextStyle(fontSize: 14)),
-
-                  
-                  SizedBox(height: 6),
-                  
+                  const SizedBox(height: 16),
+                  const Text('Confirmar senha:',
+                      style: TextStyle(fontSize: 14)),
+                  const SizedBox(height: 6),
                   TextField(
-                    controller: _confirmPasswordController,
+                    controller: _confirmController,
                     obscureText: true,
-                    onSubmitted: (_) => _register(),
-                    style: TextStyle(fontSize: 14),
-                    decoration: _fieldDecoration('Confirme sua senha'),
+                    enabled: !_carregando,
+                    onSubmitted: (_) => _cadastrar(),
+                    style: const TextStyle(fontSize: 14),
+                    decoration: _fieldDecoration('Repita a senha'),
                   ),
-                  
-                  SizedBox(height: 20),
-
-                  Center(
-                   child: ElevatedButton(
-                      onPressed: _register,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Color.fromRGBO(229, 248, 236, 1),
-                        foregroundColor: Colors.black
+                  if (_erro != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _erro!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFFD9534F),
+                        height: 1.3,
                       ),
-                      child: Text("CADASTRAR")
                     ),
+                  ],
+                  const SizedBox(height: 22),
+                  _BotaoPrincipal(
+                    label: 'CADASTRAR',
+                    carregando: _carregando,
+                    onPressed: _cadastrar,
                   ),
-
-                  SizedBox(height: 24,),
-                  
+                  const SizedBox(height: 22),
                   Center(
                     child: GestureDetector(
-                      onTap: _goToLogin,
-                      child: Text(
+                      onTap: _carregando ? null : _voltarParaLogin,
+                      child: const Text(
                         'Já tem conta? Logar',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14, color: Colors.black),
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BotaoPrincipal extends StatelessWidget {
+  const _BotaoPrincipal({
+    required this.label,
+    required this.carregando,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool carregando;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFA9D3BB),
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: carregando ? null : onPressed,
+        child: SizedBox(
+          height: 46,
+          width: double.infinity,
+          child: Center(
+            child: carregando
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.black,
+                    ),
+                  )
+                : Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
           ),
         ),
       ),
