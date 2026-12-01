@@ -6,9 +6,36 @@ import 'package:http/http.dart' as http;
 import 'package:integrador_s4/src/services/authService.dart';
 import 'package:integrador_s4/src/ui/widgets/ra/raAssetService.dart';
 
+/// Quantidade de ativos por status (para o Dashboard).
+class ResumoStatus {
+  const ResumoStatus({
+    required this.contagem,
+    required this.total,
+    required this.filtrouPorData,
+  });
+
+  final Map<RaStatus, int> contagem;
+  final int total;
+
+  /// false quando o período foi pedido mas a API não informa a data dos
+  /// ativos (então os números não foram filtrados).
+  final bool filtrouPorData;
+
+  int de(RaStatus status) => contagem[status] ?? 0;
+}
+
 /// Lista os ativos cadastrados na API.
 class AtivoService {
   const AtivoService();
+
+  /// Campos que a API pode usar para a data do ativo.
+  static const _chavesData = [
+    'data_cadastro',
+    'data_criacao',
+    'criado_em',
+    'created_at',
+    'data',
+  ];
 
   Future<List<RaAsset>> listar() async {
     // As três consultas rodam juntas; as de nomes nunca falham a lista.
@@ -31,8 +58,7 @@ class AtivoService {
         patrimonio: patrimonio,
         nome: (item['nome'] ?? '').toString(),
         descricao: (item['descricao'] ?? '').toString(),
-        laboratorio:
-            _rotulo(item['laboratorio'], laboratorios, 'Laboratório'),
+        laboratorio: _rotulo(item['laboratorio'], laboratorios, 'Laboratório'),
         categoria: _rotulo(item['categoria'], categorias, 'Categoria'),
         status: RaStatus.fromApi(item['status'] as String?),
       ));
@@ -43,7 +69,56 @@ class AtivoService {
     return ativos;
   }
 
+  /// Conta os ativos por status. [de] e [ate] só filtram se a API trouxer a
+  /// data dos ativos; veja [ResumoStatus.filtrouPorData].
+  Future<ResumoStatus> resumoPorStatus({DateTime? de, DateTime? ate}) async {
+    final itens =
+        _lista(await _get('ativo')).whereType<Map<String, dynamic>>().toList();
+
+    final pediuPeriodo = de != null || ate != null;
+    final temData = itens.any((item) => _dataDoItem(item) != null);
+    final filtrar = pediuPeriodo && temData;
+
+    final inicio = de == null ? null : DateTime(de.year, de.month, de.day);
+    final fim = ate == null ? null : DateTime(ate.year, ate.month, ate.day + 1);
+
+    final contagem = <RaStatus, int>{};
+    var total = 0;
+
+    for (final item in itens) {
+      final status = item['status'];
+      if (status is! String) continue;
+
+      if (filtrar) {
+        final data = _dataDoItem(item);
+        if (data == null) continue;
+        if (inicio != null && data.isBefore(inicio)) continue;
+        if (fim != null && !data.isBefore(fim)) continue;
+      }
+
+      final chave = RaStatus.fromApi(status);
+      contagem[chave] = (contagem[chave] ?? 0) + 1;
+      total++;
+    }
+
+    return ResumoStatus(
+      contagem: contagem,
+      total: total,
+      filtrouPorData: filtrar || !pediuPeriodo,
+    );
+  }
+
   // ------------------------------------------------------------ internos
+
+  DateTime? _dataDoItem(Map<String, dynamic> item) {
+    for (final chave in _chavesData) {
+      final valor = item[chave];
+      if (valor == null) continue;
+      final data = DateTime.tryParse(valor.toString());
+      if (data != null) return data.toLocal();
+    }
+    return null;
+  }
 
   /// `laboratorio` e `categoria` vêm nulos, como id ou como objeto.
   String _rotulo(Object? valor, Map<int, String> nomes, String prefixo) {

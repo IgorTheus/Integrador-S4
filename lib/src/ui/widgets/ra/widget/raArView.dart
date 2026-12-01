@@ -43,6 +43,16 @@ enum RaTipoModelo {
     escalaVisualizacao: 0.8,
     alturaAbaixoDaCamera: 0.9,
     icone: Icons.table_restaurant_outlined,
+  ),
+  periferico(
+    rotulo: 'PERIFÉRICO',
+    comArtigo: 'o periférico',
+    asset: 'assets/models/periferico.glb',
+    arquivo: 'periferico.glb',
+    escala: 1.5, // é pequeno: 1.5 deixa com ~90 cm
+    escalaVisualizacao: 2.0,
+    alturaAbaixoDaCamera: 0.15,
+    icone: Icons.keyboard_outlined,
   );
 
   const RaTipoModelo({
@@ -73,6 +83,34 @@ enum RaTipoModelo {
   final double alturaAbaixoDaCamera;
 
   final IconData icone;
+
+  /// Modelo 3D de um ativo, conforme a categoria dele (texto vindo da API).
+  /// Categoria desconhecida ou vazia usa o computador.
+  static RaTipoModelo deCategoria(String categoria) {
+    final c = _semAcento(categoria.toLowerCase());
+
+    // Para um modelo novo: crie o valor no enum (com o .glb em assets/models/
+    // e no pubspec) e adicione uma linha aqui com as palavras da categoria.
+    // A ordem importa: a primeira regra que combinar vence.
+    const regras = <RaTipoModelo, List<String>>{
+      RaTipoModelo.periferico: ['periferico', 'teclado', 'mouse', 'monitor'],
+      RaTipoModelo.mesa: ['mesa', 'mobiliario', 'movel', 'bancada'],
+      RaTipoModelo.computador: ['computador', 'pc', 'desktop', 'notebook'],
+    };
+
+    for (final regra in regras.entries) {
+      if (regra.value.any(c.contains)) return regra.key;
+    }
+    return RaTipoModelo.computador;
+  }
+
+  static String _semAcento(String s) => s
+      .replaceAll(RegExp('[áàâãä]'), 'a')
+      .replaceAll(RegExp('[éèêë]'), 'e')
+      .replaceAll(RegExp('[íìîï]'), 'i')
+      .replaceAll(RegExp('[óòôõö]'), 'o')
+      .replaceAll(RegExp('[úùûü]'), 'u')
+      .replaceAll('ç', 'c');
 }
 
 /// Preparação dos modelos 3D no aparelho.
@@ -90,8 +128,7 @@ class RaModelo {
 
   /// Caminho absoluto do modelo no aparelho. O plugin abre o arquivo
   /// exatamente por esse caminho, então o nome solto não basta.
-  static String caminho(RaTipoModelo tipo) =>
-      _caminhos[tipo] ?? tipo.arquivo;
+  static String caminho(RaTipoModelo tipo) => _caminhos[tipo] ?? tipo.arquivo;
 
   /// Copia todos os modelos dos assets para a pasta de documentos do app.
   static Future<void> garantirNoDispositivo() async {
@@ -138,7 +175,7 @@ class _RaArViewState extends State<RaArView> {
   ARObjectManager? _objetos;
   ARAnchorManager? _ancoras;
 
-  RaTipoModelo _tipo = RaTipoModelo.computador;
+  late RaTipoModelo _tipo = RaTipoModelo.deCategoria(widget.ativo.categoria);
 
   ARPlaneAnchor? _ancora; // modelo posicionado por toque
   vm.Matrix4? _ultimoPlano; // onde o usuário tocou (para trocar de modelo)
@@ -215,7 +252,8 @@ class _RaArViewState extends State<RaArView> {
     final novaAncora = ARPlaneAnchor(transformation: transformacao);
     final ancoraOk = await ancoras.addAnchor(novaAncora);
     if (ancoraOk != true) {
-      _mostrarAviso('Não foi possível fixar esse ponto. Toque em outro lugar da superfície.');
+      _mostrarAviso(
+          'Não foi possível fixar esse ponto. Toque em outro lugar da superfície.');
       return;
     }
 
@@ -229,7 +267,8 @@ class _RaArViewState extends State<RaArView> {
     final noOk = await objetos.addNode(no, planeAnchor: novaAncora);
     if (noOk != true) {
       await ancoras.removeAnchor(novaAncora);
-      _mostrarAviso('Não foi possível carregar o modelo 3D. Escaneie o ativo de novo.');
+      _mostrarAviso(
+          'Não foi possível carregar o modelo 3D. Escaneie o ativo de novo.');
       return;
     }
 
@@ -271,7 +310,8 @@ class _RaArViewState extends State<RaArView> {
     try {
       final pose = await sessao.getCameraPose();
       if (pose == null) {
-        _mostrarAviso('A câmera ainda está se localizando. Mova o celular devagar e tente de novo.');
+        _mostrarAviso(
+            'A câmera ainda está se localizando. Mova o celular devagar e tente de novo.');
         return;
       }
 
@@ -300,7 +340,8 @@ class _RaArViewState extends State<RaArView> {
       );
       final ok = await objetos.addNode(no);
       if (ok != true) {
-        _mostrarAviso('Não foi possível carregar o modelo 3D. Escaneie o ativo de novo.');
+        _mostrarAviso(
+            'Não foi possível carregar o modelo 3D. Escaneie o ativo de novo.');
         return;
       }
 
@@ -400,8 +441,8 @@ class _RaArViewState extends State<RaArView> {
     } else {
       // Um dedo: girar.
       _yaw += d.focalPointDelta.dx * _sensibilidadeGiro;
-      _pitch = (_pitch + d.focalPointDelta.dy * _sensibilidadeGiro)
-          .clamp(-1.2, 1.2);
+      _pitch =
+          (_pitch + d.focalPointDelta.dy * _sensibilidadeGiro).clamp(-1.2, 1.2);
     }
     _aplicarTransformacao();
   }
@@ -481,7 +522,7 @@ class _RaArViewState extends State<RaArView> {
                 ),
                 const SizedBox(height: 8),
                 RaButton(
-                  label: 'ESCANEAR OUTRO ATIVO',
+                  label: 'VOLTAR PARA A LISTA',
                   filled: false,
                   icon: Icons.qr_code_scanner_rounded,
                   onPressed: widget.onNovoScan,
@@ -535,13 +576,16 @@ class _SeletorModelo extends StatelessWidget {
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(tipo.icone, size: 18, color: RaColors.ink),
-                      const SizedBox(width: 6),
-                      Text(tipo.rotulo, style: raLabel(size: 12.5)),
-                    ],
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(tipo.icone, size: 16, color: RaColors.ink),
+                        const SizedBox(width: 4),
+                        Text(tipo.rotulo, style: raLabel(size: 11)),
+                      ],
+                    ),
                   ),
                 ),
               ),

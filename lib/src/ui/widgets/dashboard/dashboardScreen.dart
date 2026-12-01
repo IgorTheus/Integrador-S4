@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../_core/appbar.dart';
 import '../../_core/navbar.dart';
+import '../../../services/ativoService.dart';
+import '../ra/raAssetService.dart';
 
 /// Um item de status (nome + valor + cor), usado para alimentar tanto a
 /// barra empilhada quanto o gráfico de barras — assim os dois exibem
@@ -27,45 +29,59 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   static const Color _borderColor = Color(0xFFA9D3BB);
 
-  DateTime? _dataDe;
-  DateTime? _dataAte;
+  final _servico = const AtivoService();
 
   _Ordenacao _ordenacao = _Ordenacao.padrao;
 
-  // TODO: substituir pelos dados reais (API / armazenamento local).
-  // Os mesmos 4 status alimentam a barra de cima e o gráfico de baixo,
-  // para manter nomes, valores e cores sempre iguais nos dois.
-  final List<_StatusItem> _status = const [
-    _StatusItem(label: 'Indisponível', valor: 3, cor: Color(0xFFD9534F)),
-    _StatusItem(label: 'Manutenção', valor: 5, cor: Color(0xFF4A7FD9)),
-    _StatusItem(label: 'Disponível', valor: 2, cor: Color(0xFF8BC48A)),
-    _StatusItem(label: 'Pendente', valor: 4, cor: Color(0xFFE0A030)),
-  ];
+  ResumoStatus? _resumo;
+  bool _carregando = true;
+  String? _erro;
 
-  Future<void> _pickDate({required bool isInicio}) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
-    if (picked == null) return;
-    setState(() {
-      if (isInicio) {
-        _dataDe = picked;
-      } else {
-        _dataAte = picked;
-      }
-    });
-    // TODO: recarregar os dados do período selecionado (_dataDe / _dataAte)
+  @override
+  void initState() {
+    super.initState();
+    _carregar();
   }
 
-  String _formatDate(DateTime? date) {
-    if (date == null) return 'DD/MM/AAAA';
-    final d = date.day.toString().padLeft(2, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final y = date.year.toString();
-    return '$d/$m/$y';
+  Future<void> _carregar() async {
+    setState(() {
+      _carregando = true;
+      _erro = null;
+    });
+
+    try {
+      final resumo = await _servico.resumoPorStatus();
+      if (!mounted) return;
+      setState(() => _resumo = resumo);
+    } on RaFalhaDeRede catch (e) {
+      if (!mounted) return;
+      if (_resumo == null) {
+        setState(() => _erro = e.mensagem);
+      } else {
+        // Já há números na tela: mantém e avisa.
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.mensagem)));
+      }
+    } finally {
+      if (mounted) setState(() => _carregando = false);
+    }
+  }
+
+  /// Os mesmos 4 status alimentam a barra de cima e o gráfico de baixo,
+  /// para manter nomes, valores e cores sempre iguais nos dois.
+  List<_StatusItem> get _status {
+    _StatusItem item(RaStatus s) => _StatusItem(
+          label: s.label,
+          valor: _resumo?.de(s) ?? 0,
+          cor: s.cor,
+        );
+
+    return [
+      item(RaStatus.indisponivel),
+      item(RaStatus.manutencao),
+      item(RaStatus.disponivel),
+      item(RaStatus.pendente),
+    ];
   }
 
   List<_StatusItem> get _statusOrdenado {
@@ -83,124 +99,145 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return lista;
   }
 
+  Widget _corpo() {
+    if (_resumo == null && _carregando) {
+      return const Center(
+        child: CircularProgressIndicator(
+          strokeWidth: 3,
+          color: Colors.black87,
+          backgroundColor: _borderColor,
+        ),
+      );
+    }
+
+    if (_resumo == null && _erro != null) {
+      return _MensagemErro(texto: _erro!, aoTentarDeNovo: _carregar);
+    }
+
+    final resumo = _resumo;
+
+    return RefreshIndicator(
+      onRefresh: _carregar,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Center(
+              child: Text(
+                'DASHBOARD',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'STATUS DE ATIVOS',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (resumo != null)
+                  Text(
+                    '${resumo.total} ${resumo.total == 1 ? 'ativo' : 'ativos'}',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+              ],
+            ),
+            if (_carregando) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(
+                minHeight: 3,
+                color: Colors.black87,
+                backgroundColor: _borderColor,
+              ),
+            ],
+            const SizedBox(height: 20),
+            _StatusAtivosBar(itens: _status),
+            const SizedBox(height: 16),
+            _StatusAtivosLegenda(itens: _status),
+            const SizedBox(height: 32),
+            const Text(
+              'STATUS DE ATIVOS (POR QUANTIDADE)',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            _OrdenacaoFiltro(
+              selecionado: _ordenacao,
+              onChanged: (valor) => setState(() => _ordenacao = valor),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.fromLTRB(8, 20, 16, 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _borderColor, width: 1.5),
+              ),
+              height: 220,
+              child: _StatusChart(itens: _statusOrdenado),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: const MainAppBar(userName: 'usuário'),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Center(
-                child: Text(
-                  'DASHBOARD',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'STATUS DE ATIVOS',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _DateField(
-                      label: 'De:',
-                      value: _formatDate(_dataDe),
-                      onTap: () => _pickDate(isInicio: true),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _DateField(
-                      label: 'Até:',
-                      value: _formatDate(_dataAte),
-                      onTap: () => _pickDate(isInicio: false),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              _StatusAtivosBar(itens: _status),
-              const SizedBox(height: 16),
-              _StatusAtivosLegenda(itens: _status),
-              const SizedBox(height: 32),
-              const Text(
-                'STATUS DE ATIVOS (POR QUANTIDADE)',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              _OrdenacaoFiltro(
-                selecionado: _ordenacao,
-                onChanged: (valor) => setState(() => _ordenacao = valor),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.fromLTRB(8, 20, 16, 8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _borderColor, width: 1.5),
-                ),
-                height: 220,
-                child: _StatusChart(itens: _statusOrdenado),
-              ),
-            ],
-          ),
-        ),
-      ),
+      body: SafeArea(top: false, child: _corpo()),
       bottomNavigationBar: const MainNavBar(currentItem: NavItem.dashboard),
     );
   }
 }
 
-/// Campo de data somente-leitura (abre o DatePicker ao tocar),
-/// no mesmo estilo visual dos inputs já usados no app.
-class _DateField extends StatelessWidget {
-  const _DateField({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
+class _MensagemErro extends StatelessWidget {
+  const _MensagemErro({required this.texto, required this.aoTentarDeNovo});
 
-  final String label;
-  final String value;
-  final VoidCallback onTap;
+  final String texto;
+  final VoidCallback aoTentarDeNovo;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 14)),
-        const SizedBox(height: 6),
-        GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F8F7),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFE0E0E0)),
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off_outlined,
+                size: 40, color: Colors.black38),
+            const SizedBox(height: 12),
+            Text(
+              texto,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.black54, height: 1.4),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(value, style: const TextStyle(fontSize: 13)),
-                const Icon(Icons.calendar_today,
-                    size: 16, color: Colors.black45),
-              ],
+            const SizedBox(height: 18),
+            OutlinedButton(
+              onPressed: aoTentarDeNovo,
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                side: const BorderSide(color: Color(0xFFA9D3BB), width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
+                ),
+              ),
+              child: const Text(
+                'TENTAR DE NOVO',
+                style: TextStyle(
+                    fontWeight: FontWeight.w800, color: Colors.black87),
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -223,7 +260,7 @@ class _StatusAtivosBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
         ),
         alignment: Alignment.center,
-        child: const Text('Sem dados no período',
+        child: const Text('Sem dados',
             style: TextStyle(fontSize: 12, color: Colors.black45)),
       );
     }
@@ -376,7 +413,7 @@ class _StatusChart extends StatelessWidget {
   Widget build(BuildContext context) {
     if (itens.isEmpty) {
       return const Center(
-        child: Text('Sem dados no período',
+        child: Text('Sem dados',
             style: TextStyle(fontSize: 12, color: Colors.black45)),
       );
     }

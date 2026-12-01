@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:integrador_s4/src/services/ativoService.dart';
 import '../../_core/appbar.dart';
 import '../../_core/navbar.dart';
 import 'raAssetService.dart';
 import 'raTheme.dart';
 import 'widget/raArView.dart';
-import 'widget/raScannerView.dart';
 
-enum _Etapa { intro, escaneando, carregando, ar, erro }
+enum _Etapa { lista, carregando, ar, erro }
 
 /// Realidade aumentada dos ativos.
 ///
-/// Fluxo: escanear o QR Code -> consultar o ativo -> abrir a câmera de RA ->
-/// posicionar o computador 3D -> ver os dados do ativo junto ao modelo.
-/// O leitor de QR Code e a RA usam a câmera, então nunca ficam na tela ao
-/// mesmo tempo: cada etapa substitui a anterior.
+/// Fluxo: lista de todos os ativos da API -> toque em um ativo -> a RA abre
+/// com o modelo 3D da categoria dele (veja [RaTipoModelo.deCategoria]).
 class RaScreen extends StatefulWidget {
   const RaScreen({super.key});
 
@@ -22,103 +20,130 @@ class RaScreen extends StatefulWidget {
 }
 
 class _RaScreenState extends State<RaScreen> {
-  final _servico = const RaAssetService();
+  final _servico = const AtivoService();
+  final _busca = TextEditingController();
 
-  _Etapa _etapa = _Etapa.intro;
-  String _codigo = '';
+  _Etapa _etapa = _Etapa.lista;
   RaAsset? _ativo;
+
+  // Lista
+  List<RaAsset> _ativos = [];
+  bool _carregandoLista = true;
+  String? _erroLista;
+
+  // Erro ao abrir a RA
   String _erroTitulo = '';
   String _erroMensagem = '';
 
-  void _comecarLeitura() {
-    setState(() {
-      _ativo = null;
-      _etapa = _Etapa.escaneando;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _carregarLista();
   }
 
-  void _voltarParaIntro() {
-    setState(() {
-      _ativo = null;
-      _etapa = _Etapa.intro;
-    });
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
   }
 
-  Future<void> _aoLerCodigo(String codigo) async {
+  Future<void> _carregarLista() async {
     setState(() {
-      _codigo = codigo;
-      _etapa = _Etapa.carregando;
+      _carregandoLista = true;
+      _erroLista = null;
     });
-
     try {
-      final ativo = await _servico.buscarPorCodigo(codigo);
-      await RaModelo.garantirNoDispositivo();
-      // Dá tempo de o leitor soltar a câmera antes de a RA abrir.
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-
+      final ativos = await _servico.listar();
       if (!mounted) return;
       setState(() {
-        _ativo = ativo;
-        _etapa = _Etapa.ar;
+        _ativos = ativos;
+        _carregandoLista = false;
       });
-    } on RaAtivoNaoEncontrado {
-      _mostrarErro(
-        'Ativo não encontrado',
-        'O código "${_resumo(codigo)}" não pertence a um patrimônio cadastrado. '
-            'Confira o QR Code e escaneie de novo.',
-      );
-    } catch (e) {
-      debugPrint('Falha ao preparar a RA: $e');
-      _mostrarErro(
-        'Não foi possível abrir a RA',
-        'Não conseguimos preparar o modelo 3D. Reinicie o app e tente de novo.',
-      );
+    } on RaFalhaDeRede catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _erroLista = e.mensagem;
+        _carregandoLista = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _erroLista = 'Não foi possível carregar os ativos.';
+        _carregandoLista = false;
+      });
     }
   }
 
-  void _mostrarErro(String titulo, String mensagem) {
-    if (!mounted) return;
+  Future<void> _abrirAr(RaAsset ativo) async {
     setState(() {
-      _erroTitulo = titulo;
-      _erroMensagem = mensagem;
-      _etapa = _Etapa.erro;
+      _ativo = ativo;
+      _etapa = _Etapa.carregando;
+    });
+    try {
+      await RaModelo.garantirNoDispositivo();
+      if (!mounted) return;
+      setState(() => _etapa = _Etapa.ar);
+    } catch (e) {
+      debugPrint('Falha ao preparar a RA: $e');
+      if (!mounted) return;
+      setState(() {
+        _erroTitulo = 'Não foi possível abrir a RA';
+        _erroMensagem =
+            'Não conseguimos preparar o modelo 3D. Reinicie o app e tente de novo.';
+        _etapa = _Etapa.erro;
+      });
+    }
+  }
+
+  void _voltarParaLista() {
+    setState(() {
+      _ativo = null;
+      _etapa = _Etapa.lista;
     });
   }
 
-  String _resumo(String texto) =>
-      texto.length <= 32 ? texto : '${texto.substring(0, 32)}…';
+  Iterable<RaAsset> get _filtrados {
+    final termo = _busca.text.trim().toLowerCase();
+    if (termo.isEmpty) return _ativos;
+    return _ativos.where((a) =>
+        a.nome.toLowerCase().contains(termo) ||
+        a.patrimonio.toLowerCase().contains(termo) ||
+        a.categoria.toLowerCase().contains(termo));
+  }
 
   Widget _corpo() {
     switch (_etapa) {
-      case _Etapa.intro:
-        return _Intro(onComecar: _comecarLeitura);
-      case _Etapa.escaneando:
-        return RaScannerView(
-          onDetected: _aoLerCodigo,
-          onCancel: _voltarParaIntro,
+      case _Etapa.lista:
+        return _Lista(
+          carregando: _carregandoLista,
+          erro: _erroLista,
+          ativos: _filtrados.toList(),
+          busca: _busca,
+          aoBuscar: () => setState(() {}),
+          aoAtualizar: _carregarLista,
+          aoEscolher: _abrirAr,
         );
       case _Etapa.carregando:
-        return _Carregando(codigo: _resumo(_codigo));
+        return _Carregando(nome: _ativo?.nome ?? '');
       case _Etapa.ar:
-        return RaArView(ativo: _ativo!, onNovoScan: _comecarLeitura);
+        return RaArView(ativo: _ativo!, onNovoScan: _voltarParaLista);
       case _Etapa.erro:
         return _Erro(
           titulo: _erroTitulo,
           mensagem: _erroMensagem,
-          onTentarDeNovo: _comecarLeitura,
-          onVoltar: _voltarParaIntro,
+          onTentarDeNovo: () => _abrirAr(_ativo!),
+          onVoltar: _voltarParaLista,
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Voltar (gesto ou botão do Android) dentro da RA retorna à introdução
-    // em vez de sair da tela.
+    // Voltar (gesto ou botão do Android) dentro da RA retorna à lista.
     return PopScope(
-      canPop: _etapa == _Etapa.intro,
+      canPop: _etapa == _Etapa.lista,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _voltarParaIntro();
+        if (!didPop) _voltarParaLista();
       },
       child: Scaffold(
         backgroundColor: Colors.white,
@@ -130,115 +155,204 @@ class _RaScreenState extends State<RaScreen> {
   }
 }
 
-class _Intro extends StatelessWidget {
-  const _Intro({required this.onComecar});
+// ---------------------------------------------------------------- lista
 
-  final VoidCallback onComecar;
+class _Lista extends StatelessWidget {
+  const _Lista({
+    required this.carregando,
+    required this.erro,
+    required this.ativos,
+    required this.busca,
+    required this.aoBuscar,
+    required this.aoAtualizar,
+    required this.aoEscolher,
+  });
+
+  final bool carregando;
+  final String? erro;
+  final List<RaAsset> ativos;
+  final TextEditingController busca;
+  final VoidCallback aoBuscar;
+  final Future<void> Function() aoAtualizar;
+  final ValueChanged<RaAsset> aoEscolher;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    height: 170,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: RaColors.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: RaColors.sage, width: 1.4),
-                    ),
-                    child: const RaViewfinder(
-                      size: 112,
-                      child: Icon(
-                        Icons.view_in_ar_outlined,
-                        size: 54,
-                        color: RaColors.ink,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 26),
-                  Text(
-                    'Veja o ativo em realidade aumentada',
-                    style: raLabel(size: 22).copyWith(height: 1.2),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Escaneie o QR Code do patrimônio para ver o modelo 3D e '
-                    'os dados dele no ambiente.',
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.45,
-                      color: RaColors.ink.withValues(alpha: 0.7),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const _Passo(1, 'Escaneie o QR Code do ativo'),
-                  const _Passo(2, 'Aponte para o chão ou uma mesa'),
-                  const _Passo(3, 'Toque para posicionar o computador 3D'),
-                ],
+          Text('REALIDADE AUMENTADA',
+              textAlign: TextAlign.center, style: raLabel(size: 20)),
+          const SizedBox(height: 4),
+          Text(
+            'Escolha um ativo para ver o modelo 3D dele.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: RaColors.ink.withValues(alpha: 0.65),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: busca,
+            onChanged: (_) => aoBuscar(),
+            decoration: InputDecoration(
+              hintText: 'Buscar por nome, patrimônio ou categoria',
+              prefixIcon: const Icon(Icons.search, color: RaColors.ink),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: RaColors.sage, width: 1.4),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: RaColors.ink, width: 1.6),
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          RaButton(
-            label: 'ESCANEAR ATIVO',
-            icon: Icons.qr_code_scanner_rounded,
-            onPressed: onComecar,
-          ),
+          const SizedBox(height: 12),
+          Expanded(child: _conteudo()),
         ],
       ),
     );
   }
+
+  Widget _conteudo() {
+    if (carregando) {
+      return const Center(
+        child: CircularProgressIndicator(
+          strokeWidth: 3,
+          color: RaColors.ink,
+          backgroundColor: RaColors.sage,
+        ),
+      );
+    }
+
+    if (erro != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline_rounded,
+                size: 36, color: Color(0xFFD9534F)),
+            const SizedBox(height: 12),
+            Text(erro!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: RaColors.ink)),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: 220,
+              child: RaButton(label: 'TENTAR DE NOVO', onPressed: aoAtualizar),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: RaColors.ink,
+      onRefresh: aoAtualizar,
+      child: ativos.isEmpty
+          ? ListView(children: const [
+              SizedBox(height: 80),
+              Center(child: Text('Nenhum ativo encontrado.')),
+            ])
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: ativos.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (_, i) =>
+                  _ItemAtivo(ativo: ativos[i], aoTocar: aoEscolher),
+            ),
+    );
+  }
 }
 
-class _Passo extends StatelessWidget {
-  const _Passo(this.numero, this.texto);
+class _ItemAtivo extends StatelessWidget {
+  const _ItemAtivo({required this.ativo, required this.aoTocar});
 
-  final int numero;
-  final String texto;
+  final RaAsset ativo;
+  final ValueChanged<RaAsset> aoTocar;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: RaColors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: RaColors.sage, width: 1.2),
+    final modelo = RaTipoModelo.deCategoria(ativo.categoria);
+    final subtitulo = [
+      if (ativo.patrimonio.isNotEmpty) ativo.patrimonio,
+      if (ativo.categoria.isNotEmpty) ativo.categoria,
+    ].join(' · ');
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => aoTocar(ativo),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: RaColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: RaColors.sage, width: 1.4),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: RaColors.sage, width: 1.2),
+              ),
+              child: Icon(modelo.icone, color: RaColors.ink),
             ),
-            child: Text('$numero', style: raLabel(size: 13)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              texto,
-              style: const TextStyle(fontSize: 14, color: RaColors.ink),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    ativo.nome.isEmpty ? '(sem nome)' : ativo.nome,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: raLabel(size: 14.5),
+                  ),
+                  if (subtitulo.isNotEmpty)
+                    Text(
+                      subtitulo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: RaColors.ink.withValues(alpha: 0.65),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                  color: ativo.status.cor, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.view_in_ar_outlined,
+                size: 20, color: RaColors.ink),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _Carregando extends StatelessWidget {
-  const _Carregando({required this.codigo});
+// ------------------------------------------------------ carregando / erro
 
-  final String codigo;
+class _Carregando extends StatelessWidget {
+  const _Carregando({required this.nome});
+
+  final String nome;
 
   @override
   Widget build(BuildContext context) {
@@ -258,10 +372,10 @@ class _Carregando extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 22),
-            Text('Consultando o ativo…', style: raLabel(size: 16)),
+            Text('Preparando o modelo 3D…', style: raLabel(size: 16)),
             const SizedBox(height: 6),
             Text(
-              codigo,
+              nome,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12.5,
@@ -321,7 +435,7 @@ class _Erro extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          RaButton(label: 'ESCANEAR DE NOVO', onPressed: onTentarDeNovo),
+          RaButton(label: 'TENTAR DE NOVO', onPressed: onTentarDeNovo),
           const SizedBox(height: 10),
           RaButton(label: 'VOLTAR', filled: false, onPressed: onVoltar),
         ],
