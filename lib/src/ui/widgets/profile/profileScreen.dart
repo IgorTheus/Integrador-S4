@@ -104,13 +104,8 @@ class ProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: 28),
 
-              _ProfileActionButton(
-                icon: Icons.lock_outline,
-                label: 'RECUPERAR SENHA',
-                borderColor: _lightGreen,
-                onTap: () => _recuperarSenha(context),
-              ),
               const SizedBox(height: 16),
+              
               _ProfileActionButton(
                 icon: Icons.logout,
                 label: 'DESLOGAR',
