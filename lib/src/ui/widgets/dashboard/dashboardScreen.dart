@@ -80,7 +80,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       item(RaStatus.indisponivel),
       item(RaStatus.manutencao),
       item(RaStatus.disponivel),
-      item(RaStatus.pendente),
     ];
   }
 
