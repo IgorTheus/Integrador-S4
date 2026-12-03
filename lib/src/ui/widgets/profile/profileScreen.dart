@@ -10,6 +10,10 @@ class ProfileScreen extends StatelessWidget {
   static const Color _green = Color.fromRGBO(16, 153, 60, 1);
   static const Color _lightGreen = Color.fromRGBO(159, 236, 187, 1);
 
+  void _recuperarSenha(BuildContext context) {
+    // TODO: navegar para o fluxo de recuperação de senha
+  }
+
   Future<void> _deslogar(BuildContext context) async {
     await Sessao.sair();
     if (!context.mounted) return;
@@ -99,6 +103,13 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 28),
+
+              _ProfileActionButton(
+                icon: Icons.lock_outline,
+                label: 'RECUPERAR SENHA',
+                borderColor: _lightGreen,
+                onTap: () => _recuperarSenha(context),
+              ),
               const SizedBox(height: 16),
               _ProfileActionButton(
                 icon: Icons.logout,
